@@ -54,14 +54,17 @@ Set them globally with `omp plugin config set omp-codegraph.<key> <value>`, or p
 |---|---|---|---|
 | `bin` | string | `codegraph` | Executable to spawn. **Global layers only** — a checked-out repository can never choose it. |
 | `enrich` | boolean | `true` | Inject structural context for structural prompts. |
+| `steer` | boolean | `true` | Tell the model to call `codegraph_explore` before reading source. |
 | `enrich_timeout_ms` | number | `4000` | Upper bound on one `prompt-hook` child. |
 | `max_inject_chars` | number | `9000` | Truncation cap before injection. |
+| `card` | boolean | `true` | Draw the payload as a transcript card. Off keeps it in context, hidden. |
 | `status_bar` | enum | `compact` | `compact`, `full`, `errors-only`, `off`. |
 | `min_version` | string | `""` | Optional CodeGraph version floor. |
 | `debug` | boolean | `false` | Timing and lifecycle detail to OMP's extension log. |
 
 Environment variables override everything: `OMP_CODEGRAPH_BIN`, `OMP_CODEGRAPH_ENRICH`,
-`OMP_CODEGRAPH_STATUS_BAR`, `OMP_CODEGRAPH_ENRICH_TIMEOUT_MS`, `OMP_CODEGRAPH_MAX_INJECT_CHARS`,
+`OMP_CODEGRAPH_STATUS_BAR`, `OMP_CODEGRAPH_STEER`, `OMP_CODEGRAPH_CARD`,
+`OMP_CODEGRAPH_ENRICH_TIMEOUT_MS`, `OMP_CODEGRAPH_MAX_INJECT_CHARS`,
 `OMP_CODEGRAPH_MIN_VERSION`, `OMP_CODEGRAPH_DEBUG`.
 
 ## Commands
@@ -131,6 +134,32 @@ Two notes. Adding `status` to the bar while `statusLine.showHookStatus` stays on
 **twice** — disable the hook row if you want it inline only. And OMP's `ui.setFooter` is a no-op in the
 TUI, so a fully custom footer is not available to extensions: the hook row plus the `status` segment is
 the whole surface. In RPC mode `setStatus` is emitted as an `extension_ui_request` for the client to draw.
+
+## Steering, and the transcript card
+
+The MCP server ships its own `instructions` playbook, but OMP truncates those at 4,000 characters and
+advisory text alone is easy for a model to skim past. Two levers an extension actually controls:
+
+- **System prompt.** While the index exists and the CodeGraph tools resolved, `before_agent_start`
+  appends one short block to the turn's prompt — OMP treats the returned array as a replacement, so the
+  block is appended rather than swapped in. This rides at developer priority for the whole turn.
+- **A hint on the first read.** The first `read`, `grep`, or `glob` of a turn carries an
+  `additionalContext` line pointing back at `codegraph_explore`. Host-emitted, so it lands after the
+  tool result instead of inside model output.
+
+Nothing is blocked. Blocking `read` would break every session where the file is untracked or the index
+is stale, and a hint delivered with the result still redirects the next call. Both levers need a real
+index and a resolved tool: with either missing, nothing is added.
+
+The card is presentation only. A hook payload becomes a custom message with `display: true` and a
+renderer registered for `customType: "codegraph"`, so the transcript shows one line —
+
+```
+✔ 20 symbols · 2 files · 9.1k chars
+```
+
+— and Ctrl+O (the key that unfolds tool output) opens it into the payload itself. `card: false` drops
+the row and keeps the payload in context; `excludeFromContext` is never set, so the model always reads it.
 
 ## Coexistence
 

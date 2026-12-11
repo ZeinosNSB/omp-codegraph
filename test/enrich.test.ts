@@ -37,12 +37,12 @@ describe("clipInjection", () => {
 describe("buildContextMessage", () => {
   const envelope = '<codegraph_context note="n">body</codegraph_context>';
 
-  test("labels the payload as data and hides it from the transcript", () => {
+  test("labels the payload as data and lets it draw a card", () => {
     const message = buildContextMessage(envelope, { cwd: "/repo", maxChars: 9000 });
     expect(message?.customType).toBe(CONTEXT_CUSTOM_TYPE);
-    expect(message?.display).toBe(false);
+    expect(message?.display).toBe(true);
     expect(message?.content).toBe(`${DATA_NOT_INSTRUCTIONS}\n${envelope}`);
-    expect(message?.details).toEqual({ kind: "context", cwd: "/repo", chars: envelope.length });
+    expect(message?.details).toMatchObject({ kind: "context", cwd: "/repo", chars: envelope.length });
   });
 
   test("never wraps upstream's envelope in a second one", () => {
@@ -56,5 +56,12 @@ describe("buildContextMessage", () => {
 
   test("no payload means no message", () => {
     expect(buildContextMessage("   ", { cwd: "/repo", maxChars: 9000 })).toBeUndefined();
+  });
+
+  test("card: false hides the row but keeps the payload in context", () => {
+    const message = buildContextMessage(envelope, { cwd: "/repo", maxChars: 9000, card: false });
+    expect(message?.display).toBe(false);
+    expect(message?.content).toContain(envelope);
+    expect(Object.keys(message ?? {})).not.toContain("excludeFromContext");
   });
 });

@@ -29,10 +29,22 @@ export interface CodeGraphConfig {
   bin: string;
   /** Whether `input`/`before_agent_start` inject structural context. */
   enrich: boolean;
+  /**
+   * Whether the turn is steered toward `codegraph_explore` before the model
+   * reads files: a one-block system-prompt directive while the index exists,
+   * plus a hint attached to the first `read`/`grep`/`glob` of a turn.
+   */
+  steer: boolean;
   /** Upper bound on one `prompt-hook` child, in milliseconds. */
   enrichTimeoutMs: number;
   /** Truncation cap applied to hook output before injection. */
   maxInjectChars: number;
+  /**
+   * Whether the injected payload also draws a transcript card (one line
+   * collapsed, the payload on Ctrl+O). Purely visual: the model receives the
+   * payload either way.
+   */
+  card: boolean;
   statusBar: StatusBarMode;
   /** Optional CodeGraph version floor; empty means no floor. */
   minVersion: string;
@@ -42,8 +54,10 @@ export interface CodeGraphConfig {
 export const DEFAULT_CONFIG: CodeGraphConfig = {
   bin: "codegraph",
   enrich: true,
+  steer: true,
   enrichTimeoutMs: 4000,
   maxInjectChars: 9000,
+  card: true,
   statusBar: "compact",
   minVersion: "",
   debug: false,
@@ -172,6 +186,9 @@ export function resolveConfig(options: ResolveConfigOptions = {}): ResolvedConfi
   apply("enrich", "enrich", parseBoolean(env.OMP_CODEGRAPH_ENRICH), parseBoolean(merged.enrich), value => {
     config.enrich = value;
   });
+  apply("steer", "steer", parseBoolean(env.OMP_CODEGRAPH_STEER), parseBoolean(merged.steer), value => {
+    config.steer = value;
+  });
   apply(
     "enrichTimeoutMs",
     "enrich_timeout_ms",
@@ -190,6 +207,9 @@ export function resolveConfig(options: ResolveConfigOptions = {}): ResolvedConfi
       config.maxInjectChars = value;
     },
   );
+  apply("card", "card", parseBoolean(env.OMP_CODEGRAPH_CARD), parseBoolean(merged.card), value => {
+    config.card = value;
+  });
   apply(
     "statusBar",
     "status_bar",

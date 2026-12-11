@@ -18,6 +18,7 @@ import type {
   ExtensionAPI,
   ExtensionContext,
   InputEvent,
+  ToolCallEvent,
   ToolInfo,
 } from "@oh-my-pi/pi-coding-agent";
 import { probeBinary, type BinaryInfo } from "./binary.ts";
@@ -30,8 +31,10 @@ import {
   type ResolvedConfig,
 } from "./config.ts";
 import { runPromptHook, shouldSkipPrompt } from "./enrich.ts";
-import { buildContextMessage } from "./message.ts";
+import { renderContextCard } from "./card.ts";
+import { buildContextMessage, CONTEXT_CUSTOM_TYPE } from "./message.ts";
 import { nodeRunner, type Runner } from "./runtime.ts";
+import { isReadLike, STEER_HINT, steerSystemPrompt } from "./steer.ts";
 import { readStatus, type IndexStatus } from "./status.ts";
 import { paintStatus, renderStatus, statusGlyph, type StatusFault } from "./statusline.ts";
 
@@ -58,6 +61,10 @@ interface ExtensionState {
   /** `mtime:size` of the index database at the last full status read. */
   dbStamp: string | undefined;
   lastFullStatusAt: number;
+  /** Tools resolved for this session, so steering never points at a missing tool. */
+  hasTools: boolean;
+  /** True once the current turn has been handed its read hint. */
+  hintedThisTurn: boolean;
   /** One notice per session for each condition. */
   notified: Set<string>;
   glyph: string;
@@ -124,6 +131,8 @@ export default function ompCodegraph(pi: ExtensionAPI): void {
     injectedOrder: [],
     dbStamp: undefined,
     lastFullStatusAt: 0,
+    hasTools: false,
+    hintedThisTurn: false,
     notified: new Set(),
     glyph: "cg",
   };
@@ -192,6 +201,12 @@ export default function ompCodegraph(pi: ExtensionAPI): void {
   };
   registerCommands(pi, { context: commandContext, run: runner });
 
+  // Display-only: the model reads `content` either way, so a rendering failure
+  // costs nothing but the card.
+  pi.registerMessageRenderer(CONTEXT_CUSTOM_TYPE, (message, options, theme) =>
+    renderContextCard(message as { content: unknown; details?: unknown }, options, theme),
+  );
+
   pi.on("session_start", async (_event, ctx) => {
     lastCtx = ctx;
     state.glyph = statusGlyph();
@@ -243,7 +258,8 @@ export default function ompCodegraph(pi: ExtensionAPI): void {
         "warning",
       );
     }
-    if (harvestCodegraphTools(tools).length === 0) {
+    state.hasTools = harvestCodegraphTools(tools).length > 0;
+    if (!state.hasTools) {
       noticeOnce(
         state,
         "no-tools",
@@ -261,6 +277,7 @@ export default function ompCodegraph(pi: ExtensionAPI): void {
     state.injected.clear();
     state.injectedOrder = [];
     state.notified.clear();
+    state.hintedThisTurn = false;
     await refreshStatus(ctx.cwd);
     repaint(ctx);
   });
@@ -294,6 +311,17 @@ export default function ompCodegraph(pi: ExtensionAPI): void {
     state.pending = startEnrichment(event.text, ctx.cwd);
   });
 
+  pi.on("before_agent_start", (event): BeforeAgentStartEventResult | void => {
+    if (event.reason === "revive") return;
+    const systemPrompt = steerSystemPrompt({
+      systemPrompt: event.systemPrompt,
+      active: state.config.steer && state.faults.length === 0 && state.status?.initialized === true,
+      hasTools: state.hasTools,
+    });
+    if (state.config.debug) pi.logger.debug("[codegraph] steer prompt", { active: systemPrompt !== undefined, blocks: systemPrompt?.length ?? 0 });
+    return systemPrompt ? { systemPrompt } : undefined;
+  });
+
   pi.on("before_agent_start", async (event: BeforeAgentStartEvent, ctx): Promise<BeforeAgentStartEventResult | void> => {
     if (event.reason === "revive") return;
     if (!state.config.enrich) return;
@@ -318,10 +346,18 @@ export default function ompCodegraph(pi: ExtensionAPI): void {
       if (evicted !== undefined) state.injected.delete(evicted);
     }
 
-    const message = buildContextMessage(payload, { cwd: ctx.cwd, maxChars: state.config.maxInjectChars });
+    const message = buildContextMessage(payload, {
+      cwd: ctx.cwd,
+      maxChars: state.config.maxInjectChars,
+      card: state.config.card,
+    });
     if (!message) return;
     if (state.config.debug) pi.logger.debug("[codegraph] injected", { chars: message.content.length });
     return { message };
+  });
+
+  pi.on("turn_start", () => {
+    state.hintedThisTurn = false;
   });
 
   pi.on("turn_end", (_event, ctx) => {
@@ -330,6 +366,19 @@ export default function ompCodegraph(pi: ExtensionAPI): void {
     if (stamp === undefined || stamp === state.dbStamp) return;
     if (Date.now() - state.lastFullStatusAt < STALENESS_RECHECK_MS) return;
     void refreshStatus(ctx.cwd).then(() => repaint(ctx));
+  });
+
+  // The steer hint: attached to the first read-like call of a turn, once the
+  // model has shown it is about to learn code by reading. Not a block — the
+  // call still runs, and the hint rides after its result at host priority.
+  pi.on("tool_call", (event: ToolCallEvent) => {
+    if (!state.config.steer || state.hintedThisTurn) return;
+    if (!state.hasTools || state.faults.length > 0) return;
+    if (state.status?.initialized !== true) return;
+    if (!isReadLike(event.toolName)) return;
+    state.hintedThisTurn = true;
+    if (state.config.debug) pi.logger.debug("[codegraph] steer hint", { tool: event.toolName });
+    return { additionalContext: STEER_HINT };
   });
 
   pi.on("mcp_notification", (event, ctx) => {

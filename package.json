@@ -64,6 +64,12 @@
         "env": "OMP_CODEGRAPH_ENRICH",
         "description": "Inject structural context for how/where/trace prompts via `codegraph prompt-hook`."
       },
+      "steer": {
+        "type": "boolean",
+        "default": true,
+        "env": "OMP_CODEGRAPH_STEER",
+        "description": "Append a steering block to the turn's system prompt and hint the first read-like call toward the explore tool. Needs a real index and the resolved MCP tool."
+      },
       "enrich_timeout_ms": {
         "type": "number",
         "default": 4000,
@@ -77,6 +83,12 @@
         "min": 500,
         "max": 20000,
         "description": "Truncation cap applied to hook output before injection."
+      },
+      "card": {
+        "type": "boolean",
+        "default": true,
+        "env": "OMP_CODEGRAPH_CARD",
+        "description": "Draw the injected payload as a transcript card: one line collapsed, the payload on Ctrl+O. Off keeps it in context, hidden."
       },
       "status_bar": {
         "type": "enum",

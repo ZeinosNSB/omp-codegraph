@@ -1,0 +1,113 @@
+{
+  "name": "omp-codegraph",
+  "version": "0.1.0",
+  "description": "CodeGraph for Oh My Pi (OMP): MCP tools, structural prompt enrichment, and a live index status line.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZeinosNSB/omp-codegraph.git"
+  },
+  "homepage": "https://github.com/ZeinosNSB/omp-codegraph#readme",
+  "bugs": {
+    "url": "https://github.com/ZeinosNSB/omp-codegraph/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/extension.ts",
+  "files": [
+    "src/",
+    ".mcp.json",
+    ".omp-plugin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "oh-my-pi",
+    "omp-plugin",
+    "omp-extension",
+    "codegraph",
+    "mcp",
+    "code-intelligence",
+    "tree-sitter"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "check": "bun run typecheck && bun test"
+  },
+  "peerDependencies": {
+    "@oh-my-pi/pi-coding-agent": ">=19.4.11",
+    "@oh-my-pi/pi-tui": ">=19.4.11"
+  },
+  "devDependencies": {
+    "@oh-my-pi/pi-coding-agent": "19.4.11",
+    "@oh-my-pi/pi-tui": "19.4.11",
+    "@types/bun": "^1.3.14",
+    "typescript": "^5.9.3"
+  },
+  "omp": {
+    "extensions": [
+      "./src/extension.ts"
+    ],
+    "settings": {
+      "bin": {
+        "type": "string",
+        "default": "codegraph",
+        "env": "OMP_CODEGRAPH_BIN",
+        "description": "CodeGraph executable (global layers only; a project may never choose this)."
+      },
+      "enrich": {
+        "type": "boolean",
+        "default": true,
+        "env": "OMP_CODEGRAPH_ENRICH",
+        "description": "Inject structural context for how/where/trace prompts via `codegraph prompt-hook`."
+      },
+      "enrich_timeout_ms": {
+        "type": "number",
+        "default": 4000,
+        "min": 250,
+        "max": 30000,
+        "description": "Upper bound on one prompt-hook child; past it the turn proceeds uninjected."
+      },
+      "max_inject_chars": {
+        "type": "number",
+        "default": 9000,
+        "min": 500,
+        "max": 20000,
+        "description": "Truncation cap applied to hook output before injection."
+      },
+      "status_bar": {
+        "type": "enum",
+        "values": [
+          "compact",
+          "full",
+          "errors-only",
+          "off"
+        ],
+        "default": "compact",
+        "env": "OMP_CODEGRAPH_STATUS_BAR",
+        "description": "Footer status verbosity: compact, full, errors-only, or off."
+      },
+      "min_version": {
+        "type": "string",
+        "default": "",
+        "description": "Optional CodeGraph version floor (e.g. 1.6.0). Empty = no floor; support is probed once per session instead."
+      },
+      "debug": {
+        "type": "boolean",
+        "default": false,
+        "description": "Log timing and lifecycle detail to OMP's extension logger."
+      }
+    }
+  },
+  "peerDependenciesMeta": {
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-tui": {
+      "optional": true
+    }
+  }
+}

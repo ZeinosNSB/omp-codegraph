@@ -1,0 +1,22 @@
+{
+  "name": "omp-codegraph",
+  "owner": {
+    "name": "omp-codegraph"
+  },
+  "metadata": {
+    "description": "CodeGraph for Oh My Pi: MCP tools, structural prompt enrichment, and a live index status line.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "omp-codegraph",
+      "description": "Registers `codegraph serve --mcp` declaratively, injects CodeGraph's structural prompt context on structural prompts, and reports index health in the footer.",
+      "version": "0.1.0",
+      "source": "./",
+      "category": "productivity",
+      "license": "MIT",
+      "keywords": ["oh-my-pi", "omp-plugin", "codegraph", "mcp", "code-intelligence"],
+      "tags": ["codegraph", "mcp", "code-intelligence", "tree-sitter"]
+    }
+  ]
+}

@@ -17,7 +17,7 @@ The CodeGraph CLI is what this plugin drives; it must be on `PATH` first.
 
 ```bash
 npm i -g @colbymchenry/codegraph
-omp plugin install github:ZeinosNSB/omp-codegraph
+omp plugin install omp-codegraph
 ```
 
 Any of these also work:

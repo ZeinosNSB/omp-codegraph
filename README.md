@@ -27,8 +27,9 @@ Any of these also work:
 | GitHub (recommended) | `omp plugin install github:ZeinosNSB/omp-codegraph` | `mcp__omp_codegraph_codegraph_explore` |
 | Local clone | `omp plugin link /path/to/omp-codegraph` | `mcp__codegraph_explore` |
 | Marketplace catalog | `omp plugin marketplace add ZeinosNSB/omp-codegraph` then `omp plugin install omp-codegraph@omp-codegraph` | `mcp__omp_codegraph_codegraph_explore` |
+| npm (once released) | `omp plugin install omp-codegraph` | `mcp__omp_codegraph_codegraph_explore` |
 
-All three work; only the minted tool name differs, because a marketplace or GitHub install namespaces
+All of them work; only the minted tool name differs, because a marketplace or GitHub install namespaces
 the MCP server as `omp-codegraph:codegraph`. The extension resolves the tool from the live tool list,
 never from a constant.
 

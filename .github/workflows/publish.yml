@@ -1,0 +1,73 @@
+name: publish
+
+# Publishes to npm when a version tag lands. `npm publish` needs an OTP or a
+# granular token with 2FA bypass, which an interactive session cannot supply —
+# a repository secret can.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and pack, do not publish
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - run: bun install --frozen-lockfile || bun install
+
+      - run: bun run typecheck
+
+      - run: bun test
+
+      # The tag is the source of truth: a release that says v0.2.0 must not
+      # ship a package.json still on 0.1.0.
+      - name: Version matches the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::tag v$tag does not match package.json $pkg"
+            exit 1
+          fi
+
+      # Both dotfiles must survive packing: they are the MCP server and the
+      # marketplace entry, and npm silently drops dotfiles it is not told about.
+      - name: Tarball carries the plugin surface
+        run: |
+          npm pack --dry-run --json > pack.json
+          node -e '
+            const files = require("./pack.json")[0].files.map(f => f.path);
+            const want = [".mcp.json", ".omp-plugin/marketplace.json", "package.json", "LICENSE", "README.md"];
+            const missing = want.filter(w => !files.includes(w));
+            const sources = files.filter(f => f.startsWith("src/"));
+            if (missing.length) { console.error("missing:", missing); process.exit(1); }
+            if (sources.length === 0) { console.error("no src/ in tarball"); process.exit(1); }
+            console.log(files.length, "files,", sources.length, "sources");
+          '
+          rm pack.json
+
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v') && !inputs.dry_run
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
